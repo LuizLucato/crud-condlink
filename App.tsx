@@ -9,6 +9,7 @@ import { apagarSessao, lerSessao, salvarSessao } from './src/servicos/armazename
 import { mensagemDe } from './src/servicos/http';
 import { tokenExpirado } from './src/servicos/jwt';
 import { TelaLogin } from './src/telas/TelaLogin';
+import { TelaMoradores } from './src/telas/TelaMoradores';
 
 export default function App() {
   const [sessao, setSessao] = useState<Sessao | null>(null);
@@ -36,7 +37,6 @@ export default function App() {
     restaurar();
   }, []);
 
-  // Sempre que houver uma sessão nova, busca a unidade de quem entrou.
   useEffect(() => {
     if (!sessao) {
       return;
@@ -99,9 +99,7 @@ export default function App() {
     <View style={styles.tela}>
       <CabecalhoUnidade nome={sessao.nome} unidade={unidade} aoSair={sair} />
 
-      <Text style={styles.provisorio}>
-        A lista de moradores chega na fase 3.
-      </Text>
+      <TelaMoradores sessao={sessao} unidade={unidade} />
 
       <StatusBar style="light" />
     </View>
@@ -123,10 +121,5 @@ const styles = StyleSheet.create({
   erro: {
     color: '#DC2626',
     textAlign: 'center',
-  },
-  provisorio: {
-    padding: 24,
-    fontSize: 16,
-    color: '#334155',
   },
 });
