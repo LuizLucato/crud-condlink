@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { cadastrarMorador, DadosMorador, MORADOR_VAZIO } from '../api/cadastrarMorador';
+import { editarMorador } from '../api/editarMorador';
 import { listarMoradores, Morador } from '../api/listarMoradores';
 import { Sessao } from '../api/login';
 import { nomeDaUnidade, Unidade } from '../api/unidade';
@@ -19,6 +20,7 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
   const [cadastrando, setCadastrando] = useState(false);
+  const [editando, setEditando] = useState<Morador | null>(null);
 
   async function carregar() {
     setCarregando(true);
@@ -37,10 +39,19 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
     carregar();
   }, [sessao.token]);
 
-  // Se der erro, o await lança e o FormularioMorador mostra a mensagem.
   async function salvarNovo(dados: DadosMorador) {
     await cadastrarMorador(sessao, dados);
     setCadastrando(false);
+    await carregar();
+  }
+
+  async function salvarEdicao(dados: DadosMorador) {
+    if (!editando) {
+      return;
+    }
+
+    await editarMorador(sessao, editando.id, dados);
+    setEditando(null);
     await carregar();
   }
 
@@ -70,6 +81,14 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
             <Text style={styles.detalhe}>
               Telefone: {telefoneDe(item) || '-'}
             </Text>
+
+            <View style={styles.acoes}>
+              <Botao
+                rotulo="Editar morador"
+                variante="secundario"
+                aoTocar={() => setEditando(item)}
+              />
+            </View>
           </View>
         )}
         ListEmptyComponent={
@@ -90,12 +109,33 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
           aoCancelar={() => setCadastrando(false)}
         />
       )}
+
+      {editando && (
+        <FormularioMorador
+          titulo="Editar morador"
+          unidade={unidade}
+          inicial={paraFormulario(editando)}
+          telefoneTravado
+          aoSalvar={salvarEdicao}
+          aoCancelar={() => setEditando(null)}
+        />
+      )}
     </View>
   );
 }
 
 function telefoneDe(morador: Morador): string {
   return formatarTelefone(undefined, morador.telefone ?? '');
+}
+
+// Converte o morador que veio da API nos campos do formulário.
+function paraFormulario(morador: Morador): DadosMorador {
+  return {
+    nome: morador.nome,
+    cpf: formatarCpf(morador.cpf ?? ''),
+    email: morador.email ?? '',
+    telefone: telefoneDe(morador),
+  };
 }
 
 const styles = StyleSheet.create({
@@ -121,6 +161,9 @@ const styles = StyleSheet.create({
   detalhe: {
     fontSize: 14,
     color: '#475569',
+  },
+  acoes: {
+    marginTop: 12,
   },
   erro: {
     color: '#DC2626',
