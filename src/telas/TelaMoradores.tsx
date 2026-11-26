@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { cadastrarMorador, DadosMorador, MORADOR_VAZIO } from '../api/cadastrarMorador';
 import { listarMoradores, Morador } from '../api/listarMoradores';
 import { Sessao } from '../api/login';
 import { nomeDaUnidade, Unidade } from '../api/unidade';
+import { Botao } from '../componentes/Botao';
+import { FormularioMorador } from '../componentes/FormularioMorador';
 import { mensagemDe } from '../servicos/http';
 import { formatarCpf, formatarTelefone } from '../utils/formatar';
 
@@ -15,6 +18,7 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
   const [moradores, setMoradores] = useState<Morador[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+  const [cadastrando, setCadastrando] = useState(false);
 
   async function carregar() {
     setCarregando(true);
@@ -29,13 +33,24 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
     }
   }
 
-  // Busca a lista quando a tela aparece.
   useEffect(() => {
     carregar();
   }, [sessao.token]);
 
+  // Se der erro, o await lança e o FormularioMorador mostra a mensagem.
+  async function salvarNovo(dados: DadosMorador) {
+    await cadastrarMorador(sessao, dados);
+    setCadastrando(false);
+    await carregar();
+  }
+
   return (
     <View style={styles.tela}>
+      <Botao
+        rotulo="+ Cadastrar novo morador na unidade"
+        aoTocar={() => setCadastrando(true)}
+      />
+
       {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
       <FlatList
@@ -43,6 +58,7 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
         keyExtractor={(morador) => morador.id}
         refreshing={carregando}
         onRefresh={carregar}
+        contentContainerStyle={styles.lista}
         renderItem={({ item }) => (
           <View style={styles.cartao}>
             <Text style={styles.nome}>{item.nome}</Text>
@@ -64,6 +80,16 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
           )
         }
       />
+
+      {cadastrando && (
+        <FormularioMorador
+          titulo="Novo morador"
+          unidade={unidade}
+          inicial={MORADOR_VAZIO}
+          aoSalvar={salvarNovo}
+          aoCancelar={() => setCadastrando(false)}
+        />
+      )}
     </View>
   );
 }
@@ -76,6 +102,9 @@ const styles = StyleSheet.create({
   tela: {
     flex: 1,
     padding: 16,
+  },
+  lista: {
+    paddingTop: 12,
   },
   cartao: {
     backgroundColor: '#FFFFFF',
@@ -95,7 +124,7 @@ const styles = StyleSheet.create({
   },
   erro: {
     color: '#DC2626',
-    marginBottom: 12,
+    marginTop: 12,
   },
   vazio: {
     textAlign: 'center',
