@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
+
 import { DadosMorador } from '../api/cadastrarMorador';
 import { nomeDaUnidade, Unidade } from '../api/unidade';
 import { mensagemDe } from '../servicos/http';
-import { somenteDigitos } from '../utils/formatar';
+import { cpfValido, formatarCpf, somenteDigitos } from '../utils/formatar';
 import { Botao } from './Botao';
 import { Campo } from './Campo';
 
@@ -17,15 +18,7 @@ interface FormularioMoradorProps {
 }
 
 export function FormularioMorador(props: FormularioMoradorProps) {
-  const {
-    titulo,
-    unidade,
-    inicial,
-    telefoneTravado = false,
-    aoSalvar,
-    aoCancelar
-  } = props;
-
+  const { titulo, unidade, inicial, telefoneTravado = false, aoSalvar, aoCancelar } = props;
   const [dados, setDados] = useState<DadosMorador>(inicial);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
@@ -36,16 +29,13 @@ export function FormularioMorador(props: FormularioMoradorProps) {
   }
 
   async function salvar() {
-    const problema = validar(dados, telefoneTravado);
-
+    const problema = validar(dados, inicial, telefoneTravado);
     if (problema) {
       setErro(problema);
       return;
     }
-
     setSalvando(true);
     setErro('');
-
     try {
       await aoSalvar(dados);
     } catch (e) {
@@ -62,26 +52,18 @@ export function FormularioMorador(props: FormularioMoradorProps) {
       >
         <Text style={styles.titulo}>{titulo}</Text>
 
-        <Campo
-          rotulo="Unidade"
-          value={nomeDaUnidade(unidade)}
-          editable={false}
-        />
-
-        <Campo
-          rotulo="Nome"
-          value={dados.nome}
-          onChangeText={(v) => alterar('nome', v)}
-        />
-
+        <Campo rotulo="Unidade" value={nomeDaUnidade(unidade)} editable={false} />
+        <Campo rotulo="Nome" value={dados.nome} onChangeText={(v) => alterar('nome', v)} />
         <Campo
           rotulo="CPF"
           value={dados.cpf}
-          onChangeText={(v) => alterar('cpf', v)}
+          // A máscara: cada letra digitada passa pelo formatarCpf antes de ir
+          // para o estado. Os pontos e o traço aparecem sozinhos.
+          onChangeText={(v) => alterar('cpf', formatarCpf(v))}
           keyboardType="number-pad"
           placeholder="000.000.000-00"
+          maxLength={14}
         />
-
         <Campo
           rotulo="E-mail"
           value={dados.email}
@@ -89,7 +71,6 @@ export function FormularioMorador(props: FormularioMoradorProps) {
           keyboardType="email-address"
           autoCapitalize="none"
         />
-
         <Campo
           rotulo="Telefone"
           value={dados.telefone}
@@ -98,30 +79,18 @@ export function FormularioMorador(props: FormularioMoradorProps) {
           placeholder="(16) 3333-4444"
           editable={!telefoneTravado}
         />
-
         {telefoneTravado ? (
-          <Text style={styles.aviso}>
-            O telefone só pode ser informado no cadastro.
-          </Text>
+          <Text style={styles.aviso}>O telefone só pode ser informado no cadastro.</Text>
         ) : null}
 
         {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
         <View style={styles.botoes}>
           <View style={styles.botao}>
-            <Botao
-              rotulo="Cancelar"
-              variante="secundario"
-              aoTocar={aoCancelar}
-            />
+            <Botao rotulo="Cancelar" variante="secundario" aoTocar={aoCancelar} />
           </View>
-
           <View style={styles.botao}>
-            <Botao
-              rotulo="Salvar"
-              aoTocar={salvar}
-              carregando={salvando}
-            />
+            <Botao rotulo="Salvar" aoTocar={salvar} carregando={salvando} />
           </View>
         </View>
       </ScrollView>
@@ -130,25 +99,28 @@ export function FormularioMorador(props: FormularioMoradorProps) {
 }
 
 // Devolve o primeiro problema encontrado, ou texto vazio se está tudo certo.
-function validar(dados: DadosMorador, telefoneTravado: boolean): string {
+function validar(dados: DadosMorador, inicial: DadosMorador, telefoneTravado: boolean): string {
   if (dados.nome.trim().length < 3) {
     return 'Informe o nome completo.';
   }
-
-  if (somenteDigitos(dados.cpf).length !== 11) {
+  const cpf = somenteDigitos(dados.cpf);
+  if (cpf.length !== 11) {
     return 'O CPF precisa ter 11 dígitos.';
   }
-
+  // Na edição, se o CPF não foi mexido, não confere os dígitos: cadastros
+  // antigos da turma podem ter CPF inventado sem dígito certo, e o usuário
+  // só quer trocar o nome ou o e-mail.
+  const cpfMudou = cpf !== somenteDigitos(inicial.cpf);
+  if (cpfMudou && !cpfValido(cpf)) {
+    return 'CPF inválido: os dígitos verificadores não conferem.';
+  }
   if (dados.email && !dados.email.includes('@')) {
     return 'E-mail inválido.';
   }
-
   const digitos = somenteDigitos(dados.telefone).length;
-
   if (!telefoneTravado && digitos > 0 && (digitos < 10 || digitos > 11)) {
     return 'Telefone com DDD: 10 ou 11 dígitos.';
   }
-
   return '';
 }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { FlatList, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
 import { cadastrarMorador, DadosMorador, MORADOR_VAZIO } from '../api/cadastrarMorador';
 import { editarMorador } from '../api/editarMorador';
 import { inativarMorador } from '../api/inativarMorador';
@@ -8,30 +9,45 @@ import { Sessao } from '../api/login';
 import { nomeDaUnidade, Unidade } from '../api/unidade';
 import { Botao } from '../componentes/Botao';
 import { ConfirmarInativacao } from '../componentes/ConfirmarInativacao';
+import { DetalheMorador } from '../componentes/DetalheMorador';
 import { FormularioMorador } from '../componentes/FormularioMorador';
-import { mensagemDe } from '../servicos/http';
+import { mensagemDe, sessaoExpirou } from '../servicos/http';
 import { formatarCpf, formatarTelefone } from '../utils/formatar';
 
 interface TelaMoradoresProps {
   sessao: Sessao;
   unidade: Unidade;
+  // Vem do App: é o sair. Chamado quando a API responde 401 com token.
+  aoSessaoExpirada: () => void;
 }
 
-export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
+export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMoradoresProps) {
   const [moradores, setMoradores] = useState<Morador[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
+  const [busca, setBusca] = useState('');
   const [cadastrando, setCadastrando] = useState(false);
   const [editando, setEditando] = useState<Morador | null>(null);
   const [inativando, setInativando] = useState<Morador | null>(null);
+  const [vendo, setVendo] = useState<Morador | null>(null);
+
+  // A busca filtra o que JÁ está na memória: nenhuma chamada nova à API.
+  // A lista filtrada é calculada a cada desenho, a partir de moradores e busca.
+  const termo = normalizar(busca);
+  const filtrados = termo
+    ? moradores.filter((morador) => normalizar(morador.nome).includes(termo))
+    : moradores;
 
   async function carregar() {
     setCarregando(true);
     setErro('');
-
     try {
       setMoradores(await listarMoradores(sessao));
     } catch (e) {
+      if (sessaoExpirou(e)) {
+        aoSessaoExpirada();
+        return;
+      }
       setErro(mensagemDe(e));
     } finally {
       setCarregando(false);
@@ -42,30 +58,48 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
     carregar();
   }, [sessao.token]);
 
-  async function salvarNovo(dados: DadosMorador) {
-    await cadastrarMorador(sessao, dados);
-    setCadastrando(false);
-    await carregar();
+  // Roda uma ação da API. Se a sessão venceu, volta para o login; qualquer
+  // outro erro segue para quem chamou (o formulário ou a confirmação o mostram).
+  async function comSessao(acao: () => Promise<void>) {
+    try {
+      await acao();
+    } catch (e) {
+      if (sessaoExpirou(e)) {
+        aoSessaoExpirada();
+        return;
+      }
+      throw e;
+    }
   }
 
-  async function salvarEdicao(dados: DadosMorador) {
-    if (!editando) {
-      return;
-    }
-
-    await editarMorador(sessao, editando.id, dados);
-    setEditando(null);
-    await carregar();
+  function salvarNovo(dados: DadosMorador) {
+    return comSessao(async () => {
+      await cadastrarMorador(sessao, dados);
+      setCadastrando(false);
+      await carregar();
+    });
   }
 
-  async function confirmarInativacao() {
-    if (!inativando) {
-      return;
-    }
+  function salvarEdicao(dados: DadosMorador) {
+    return comSessao(async () => {
+      if (!editando) {
+        return;
+      }
+      await editarMorador(sessao, editando.id, dados);
+      setEditando(null);
+      await carregar();
+    });
+  }
 
-    await inativarMorador(sessao, inativando.id);
-    setInativando(null);
-    await carregar();
+  function confirmarInativacao() {
+    return comSessao(async () => {
+      if (!inativando) {
+        return;
+      }
+      await inativarMorador(sessao, inativando.id);
+      setInativando(null);
+      await carregar();
+    });
   }
 
   return (
@@ -75,26 +109,34 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
         aoTocar={() => setCadastrando(true)}
       />
 
+      <TextInput
+        style={styles.busca}
+        value={busca}
+        onChangeText={setBusca}
+        placeholder="Buscar morador pelo nome"
+        placeholderTextColor="#94A3B8"
+        autoCorrect={false}
+        clearButtonMode="while-editing"
+      />
+
       {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
       <FlatList
-        data={moradores}
+        data={filtrados}
         keyExtractor={(morador) => morador.id}
         refreshing={carregando}
         onRefresh={carregar}
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.lista}
         renderItem={({ item }) => (
           <View style={styles.cartao}>
-            <Text style={styles.nome}>{item.nome}</Text>
-
-            <Text style={styles.detalhe}>
-              CPF: {formatarCpf(item.cpf ?? '') || '-'}
-            </Text>
-
-            <Text style={styles.detalhe}>
-              Telefone: {telefoneDe(item) || '-'}
-            </Text>
-
+            <Pressable onPress={() => setVendo(item)} hitSlop={6}>
+              {({ pressed }) => (
+                <Text style={[styles.nome, pressed && styles.apertado]}>{item.nome} ›</Text>
+              )}
+            </Pressable>
+            <Text style={styles.detalhe}>CPF: {formatarCpf(item.cpf ?? '') || '-'}</Text>
+            <Text style={styles.detalhe}>Telefone: {telefoneDe(item) || '-'}</Text>
             <View style={styles.acoes}>
               <View style={styles.acao}>
                 <Botao
@@ -103,7 +145,6 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
                   aoTocar={() => setEditando(item)}
                 />
               </View>
-
               <View style={styles.acao}>
                 <Botao
                   rotulo="Inativar"
@@ -117,7 +158,9 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
         ListEmptyComponent={
           carregando ? undefined : (
             <Text style={styles.vazio}>
-              Nenhum outro morador ativo em {nomeDaUnidade(unidade)}.
+              {termo
+                ? `Nenhum morador com "${busca.trim()}" no nome.`
+                : `Nenhum outro morador ativo em ${nomeDaUnidade(unidade)}.`}
             </Text>
           )
         }
@@ -151,8 +194,26 @@ export function TelaMoradores({ sessao, unidade }: TelaMoradoresProps) {
           aoCancelar={() => setInativando(null)}
         />
       )}
+
+      {vendo && (
+        <DetalheMorador
+          sessao={sessao}
+          idMorador={vendo.id}
+          aoFechar={() => setVendo(null)}
+          aoSessaoExpirada={aoSessaoExpirada}
+        />
+      )}
     </View>
   );
+}
+
+// "José" e "jose" têm de bater: tira acentos, espaços das pontas e maiúsculas.
+function normalizar(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 function telefoneDe(morador: Morador): string {
@@ -173,6 +234,17 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 16,
   },
+  busca: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    minHeight: 46,
+    fontSize: 15,
+    color: '#0F1B33',
+    marginTop: 12,
+  },
   lista: {
     paddingTop: 12,
   },
@@ -185,8 +257,11 @@ const styles = StyleSheet.create({
   nome: {
     fontSize: 17,
     fontWeight: 'bold',
-    color: '#0F1B33',
+    color: '#14A5C4',
     marginBottom: 4,
+  },
+  apertado: {
+    opacity: 0.5,
   },
   detalhe: {
     fontSize: 14,

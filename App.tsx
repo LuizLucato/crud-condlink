@@ -1,12 +1,13 @@
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, StyleSheet, Text, View } from 'react-native';
+
 import { Sessao } from './src/api/login';
 import { buscarUnidade, Unidade } from './src/api/unidade';
 import { Botao } from './src/componentes/Botao';
 import { CabecalhoUnidade } from './src/componentes/CabecalhoUnidade';
 import { apagarSessao, lerSessao, salvarSessao } from './src/servicos/armazenamento';
-import { mensagemDe } from './src/servicos/http';
+import { mensagemDe, sessaoExpirou } from './src/servicos/http';
 import { tokenExpirado } from './src/servicos/jwt';
 import { TelaLogin } from './src/telas/TelaLogin';
 import { TelaMoradores } from './src/telas/TelaMoradores';
@@ -20,20 +21,16 @@ export default function App() {
   useEffect(() => {
     async function restaurar() {
       const salva = await lerSessao();
-
       if (salva) {
         const anterior: Sessao = JSON.parse(salva);
-
         if (tokenExpirado(anterior.token)) {
           await apagarSessao();
         } else {
           setSessao(anterior);
         }
       }
-
       setVerificando(false);
     }
-
     restaurar();
   }, []);
 
@@ -41,19 +38,19 @@ export default function App() {
     if (!sessao) {
       return;
     }
-
     const atual = sessao;
-
     async function carregarUnidade() {
       setErro('');
-
       try {
         setUnidade(await buscarUnidade(atual));
       } catch (e) {
+        if (sessaoExpirou(e)) {
+          sessaoVenceu();
+          return;
+        }
         setErro(mensagemDe(e));
       }
     }
-
     carregarUnidade();
   }, [sessao]);
 
@@ -66,6 +63,12 @@ export default function App() {
     await apagarSessao();
     setUnidade(null);
     setSessao(null);
+  }
+
+  // A API respondeu 401 com token: sai sozinho e avisa o porquê.
+  async function sessaoVenceu() {
+    await sair();
+    Alert.alert('Sessão expirada', 'Sua sessão venceu. Entre de novo.');
   }
 
   if (verificando) {
@@ -98,9 +101,7 @@ export default function App() {
   return (
     <View style={styles.tela}>
       <CabecalhoUnidade nome={sessao.nome} unidade={unidade} aoSair={sair} />
-
-      <TelaMoradores sessao={sessao} unidade={unidade} />
-
+      <TelaMoradores sessao={sessao} unidade={unidade} aoSessaoExpirada={sessaoVenceu} />
       <StatusBar style="light" />
     </View>
   );
