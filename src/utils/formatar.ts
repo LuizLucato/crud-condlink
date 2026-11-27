@@ -3,6 +3,8 @@ export function somenteDigitos(texto?: string): string {
   return (texto ?? '').replace(/\D/g, '');
 }
 
+// ★ DESAFIO 1 (máscara): só ENFEITA — põe ponto e traço. Não faz conta nenhuma.
+// Quem chama é o onChangeText do CPF, no FormularioMorador.tsx.
 // Máscara progressiva: formata ENQUANTO o usuário digita.
 // "111" → "111" | "1112" → "111.2" | "1112223" → "111.222.3" | "11122233344" → "111.222.333-44"
 // Corta em 11 dígitos: o que passar disso é ignorado.
@@ -20,6 +22,9 @@ export function formatarCpf(cpf?: string): string {
   return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
 }
 
+// ★ DESAFIO 2 (CPF de verdade): aqui é a CONTA. Roda só no Salvar, pelo validar().
+// Por que recusa? Os 2 últimos dígitos são calculados a partir dos 9 primeiros:
+// se a conta não bate, o CPF foi digitado errado ou é inventado.
 // Confere os dois dígitos verificadores do CPF.
 // 1º dígito: os 9 primeiros com pesos 10, 9, ..., 2.
 // 2º dígito: os 10 primeiros com pesos 11, 10, ..., 2.
@@ -43,6 +48,7 @@ export function cpfValido(cpf: string): boolean {
     return resto === 10 ? 0 : resto;
   }
 
+  // Compara os dígitos calculados com o 10º e o 11º do CPF (índice começa em 0).
   return digitoVerificador(9) === Number(d[9]) && digitoVerificador(10) === Number(d[10]);
 }
 

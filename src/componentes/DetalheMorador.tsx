@@ -14,12 +14,13 @@ interface DetalheMoradorProps {
   aoSessaoExpirada: () => void;
 }
 
+// ★ DESAFIO 4 — DETALHE DO MORADOR: Modal aberto pela TelaMoradores ao tocar no nome.
 export function DetalheMorador(props: DetalheMoradorProps) {
   const { sessao, idMorador, aoFechar, aoSessaoExpirada } = props;
   const [morador, setMorador] = useState<Morador | null>(null);
   const [erro, setErro] = useState('');
 
-  // Abriu o Modal: faz o GET por id e guarda TUDO o que a API devolveu.
+  // ★ Abriu o Modal: faz o GET por id e guarda TUDO o que a API devolveu.
   useEffect(() => {
     async function carregar() {
       try {

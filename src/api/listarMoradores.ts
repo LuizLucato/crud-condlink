@@ -9,7 +9,7 @@ export interface Morador {
   email?: string | null;
   cpf?: string | null;
   telefone?: string | null;
-  // O detalhe (GET por id) traz mais campos do que a lista: bloco,
+  // ★ Desafio 4: o detalhe (GET por id) traz mais campos do que a lista: bloco,
   // apartamento, username, data de cadastro, ativo... A linha abaixo diz ao
   // TypeScript que o objeto pode ter QUALQUER outro campo, de valor desconhecido.
   [campo: string]: unknown;
@@ -29,7 +29,7 @@ export async function listarMoradores(sessao: Sessao): Promise<Morador[]> {
   const caminho = `${ROTAS.residentes}?page=1&page_size=100`;
   const resposta = await requisicao<RespostaLista>(caminho, { token: sessao.token });
 
-  // A lista não traz o telefone; o detalhe de cada morador traz.
+  // ★ A lista não traz o telefone; o detalhe de cada morador traz.
   // Promise.all dispara todos os pedidos AO MESMO TEMPO e espera o último.
   return Promise.all(resposta.data.map((morador) => buscarMorador(sessao, morador.id)));
 }

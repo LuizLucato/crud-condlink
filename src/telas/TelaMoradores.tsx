@@ -21,29 +21,33 @@ interface TelaMoradoresProps {
   aoSessaoExpirada: () => void;
 }
 
+// ★ TELA PRINCIPAL DO CRUD: lista, cadastra, edita, inativa — e os desafios 3, 4 e 5.
 export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMoradoresProps) {
   const [moradores, setMoradores] = useState<Morador[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState('');
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(''); // ★ desafio 3: o texto digitado na busca
+  // Um estado por janela: se tem valor, a janela aparece; null/false, ela some.
   const [cadastrando, setCadastrando] = useState(false);
   const [editando, setEditando] = useState<Morador | null>(null);
   const [inativando, setInativando] = useState<Morador | null>(null);
-  const [vendo, setVendo] = useState<Morador | null>(null);
+  const [vendo, setVendo] = useState<Morador | null>(null); // ★ desafio 4: morador do detalhe
 
-  // A busca filtra o que JÁ está na memória: nenhuma chamada nova à API.
+  // ★ DESAFIO 3 — A BUSCA: filtra o que JÁ está na memória: nenhuma chamada nova à API.
   // A lista filtrada é calculada a cada desenho, a partir de moradores e busca.
   const termo = normalizar(busca);
   const filtrados = termo
     ? moradores.filter((morador) => normalizar(morador.nome).includes(termo))
     : moradores;
 
+  // ★ Busca a lista na API (GET) e guarda no estado moradores.
   async function carregar() {
     setCarregando(true);
     setErro('');
     try {
       setMoradores(await listarMoradores(sessao));
     } catch (e) {
+      // ★ desafio 5: sessão vencida → volta para o login (função que veio do App).
       if (sessaoExpirou(e)) {
         aoSessaoExpirada();
         return;
@@ -58,6 +62,7 @@ export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMorador
     carregar();
   }, [sessao.token]);
 
+  // ★ DESAFIO 5: usado no cadastrar, editar e inativar.
   // Roda uma ação da API. Se a sessão venceu, volta para o login; qualquer
   // outro erro segue para quem chamou (o formulário ou a confirmação o mostram).
   async function comSessao(acao: () => Promise<void>) {
@@ -109,6 +114,7 @@ export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMorador
         aoTocar={() => setCadastrando(true)}
       />
 
+      {/* ★ Desafio 3: a caixa de busca. Cada letra vai para o estado busca. */}
       <TextInput
         style={styles.busca}
         value={busca}
@@ -122,7 +128,7 @@ export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMorador
       {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
       <FlatList
-        data={filtrados}
+        data={filtrados} // ★ desafio 3: mostra a lista FILTRADA, não a completa
         keyExtractor={(morador) => morador.id}
         refreshing={carregando}
         onRefresh={carregar}
@@ -130,6 +136,7 @@ export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMorador
         contentContainerStyle={styles.lista}
         renderItem={({ item }) => (
           <View style={styles.cartao}>
+            {/* ★ Desafio 4: o nome virou botão. Tocou → guarda em vendo → abre o detalhe. */}
             <Pressable onPress={() => setVendo(item)} hitSlop={6}>
               {({ pressed }) => (
                 <Text style={[styles.nome, pressed && styles.apertado]}>{item.nome} ›</Text>
@@ -142,7 +149,7 @@ export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMorador
                 <Botao
                   rotulo="Editar morador"
                   variante="secundario"
-                  aoTocar={() => setEditando(item)}
+                  aoTocar={() => setEditando(item)} // ★ guarda o morador → abre o formulário preenchido
                 />
               </View>
               <View style={styles.acao}>
@@ -195,6 +202,7 @@ export function TelaMoradores({ sessao, unidade, aoSessaoExpirada }: TelaMorador
         />
       )}
 
+      {/* ★ Desafio 4: só aparece se tiver morador em vendo. Fechar = setVendo(null). */}
       {vendo && (
         <DetalheMorador
           sessao={sessao}
@@ -220,6 +228,7 @@ function telefoneDe(morador: Morador): string {
   return formatarTelefone(undefined, morador.telefone ?? '');
 }
 
+// ★ Converte o morador da API nos campos do formulário (é o inicial da edição).
 function paraFormulario(morador: Morador): DadosMorador {
   return {
     nome: morador.nome,
